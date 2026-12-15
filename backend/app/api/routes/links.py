@@ -71,10 +71,65 @@ def create_link(
             created_at=new_link.created_at
         )
 
+    except Exception as e:
+        db.rollback()
+
+        print("LINK CREATION ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+@router.get("")
+def get_my_links(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    links = db.query(Link).filter(
+        Link.user_id == current_user.id
+    ).all()
+
+    return [
+        {
+            "id": link.id,
+            "code": link.code,
+            "long_url": link.long_url,
+            "short_url": f"http://127.0.0.1:8000/{link.code}",
+            "expires_at": link.expires_at,
+            "created_at": link.created_at
+        }
+        for link in links
+    ]
+@router.delete("/{code}")
+def delete_link(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    link = db.query(Link).filter(
+        Link.code == code,
+        Link.user_id == current_user.id
+    ).first()
+
+    if not link:
+        raise HTTPException(
+            status_code=404,
+            detail="Link not found"
+        )
+
+    try:
+        db.delete(link)
+        db.commit()
+
+        return {
+            "message": "Link deleted successfully",
+            "code": code
+        }
+
     except Exception:
         db.rollback()
 
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not create short link"
+            status_code=500,
+            detail="Could not delete link"
         )
