@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
-
+from app.database.redis import redis_client
 from app.database.connection import get_db
 from app.models.link import Link
 from app.models.user import User
@@ -101,6 +101,7 @@ def get_my_links(
         for link in links
     ]
 @router.delete("/{code}")
+@router.delete("/{code}")
 def delete_link(
     code: str,
     db: Session = Depends(get_db),
@@ -118,8 +119,15 @@ def delete_link(
         )
 
     try:
+        # Step 1: Delete link from MySQL
         db.delete(link)
         db.commit()
+
+        # Step 2: Remove corresponding Redis cache
+        try:
+            redis_client.delete(code)
+        except Exception as redis_error:
+            print("REDIS CACHE INVALIDATION ERROR:", repr(redis_error))
 
         return {
             "message": "Link deleted successfully",
