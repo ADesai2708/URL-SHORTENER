@@ -1,6 +1,6 @@
 from app.database.connection import Base, engine
 from app.models.user import User
-
+from app.models.link import Link
 def init_db():
     Base.metadata.create_all(bind=engine)
     print("Database tables created successfully!")

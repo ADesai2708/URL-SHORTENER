@@ -1,8 +1,8 @@
 from fastapi import FastAPI
-from app.api.routes import auth
 from fastapi import Depends
 from app.models.user import User
 from app.security.dependencies import get_current_user
+from app.api.routes import auth, links
 app = FastAPI(
     title="URL Shortener API",
     description="A scalable URL shortening service",

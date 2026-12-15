@@ -1,0 +1,80 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status, Request
+from sqlalchemy.orm import Session
+
+from app.database.connection import get_db
+from app.models.link import Link
+from app.models.user import User
+from app.schemas.link import LinkCreate, LinkResponse
+from app.security.dependencies import get_current_user
+from app.core.base62 import encode_base62
+
+
+router = APIRouter(
+    prefix="/api/links",
+    tags=["Links"]
+)
+
+
+@router.post(
+    "",
+    response_model=LinkResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def create_link(
+    link_data: LinkCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    try:
+        # Step 1: Create a temporary unique code
+        temporary_code = "tmp_" + uuid.uuid4().hex
+
+        # Step 2: Create link object
+        new_link = Link(
+            user_id=current_user.id,
+            code=temporary_code,
+            long_url=str(link_data.long_url),
+            expires_at=link_data.expires_at
+        )
+
+        # Step 3: Add object to session
+        db.add(new_link)
+
+        # Step 4: Send INSERT to database and retrieve ID
+        db.flush()
+
+        # Step 5: Generate Base62 code using database ID
+        short_code = encode_base62(new_link.id)
+
+        # Step 6: Replace temporary code
+        new_link.code = short_code
+
+        # Step 7: Commit transaction
+        db.commit()
+
+        # Step 8: Refresh database object
+        db.refresh(new_link)
+
+        # Step 9: Construct short URL
+        short_url = str(request.base_url) + short_code
+
+        return LinkResponse(
+            id=new_link.id,
+            code=new_link.code,
+            long_url=new_link.long_url,
+            short_url=short_url,
+            expires_at=new_link.expires_at,
+            created_at=new_link.created_at
+        )
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not create short link"
+        )
